@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#18160f">
+    <link rel="manifest" href="%BASE_URL%manifest.webmanifest">
+    <link rel="apple-touch-icon" href="%BASE_URL%icons/apple-touch-icon.png">
     <title>Fluorescent Depths</title>
   </head>
   <body>
@@ -15,17 +18,31 @@
       <div class="crosshair" aria-hidden="true">+</div>
       <div id="danger" aria-hidden="true"></div>
       <aside class="controls">WASD <span>Move</span> · Mouse / Arrows <span>Look</span> · Shift <span>Sprint</span> · Esc <span>Pause</span></aside>
+      <div id="touch-controls" hidden>
+        <div id="touch-look" aria-hidden="true"></div>
+        <div id="joystick" aria-hidden="true"><span></span></div>
+        <button id="touch-sprint" type="button" aria-pressed="false">Sprint</button>
+        <button id="touch-pause" type="button">Pause</button>
+      </div>
       <section id="overlay">
         <div class="panel">
           <p id="eyebrow">THE BACKROOMS / LEVEL 00</p>
           <h1 id="title">Fluorescent<br>Depths</h1>
           <p id="description">Follow the exit signal to the Poolrooms. Something is following you.</p>
+          <p class="touch-help">Left thumb moves. Drag the right side to look. Tap Sprint to toggle.</p>
           <button id="start">Enter the maze</button>
           <button id="keyboard" class="secondary">Play with keyboard only</button>
           <button id="reroll" class="secondary" hidden>Generate a new maze</button>
         </div>
       </section>
     </main>
+    <section id="rotate-screen" aria-labelledby="rotate-title">
+      <div class="rotate-panel">
+        <div class="rotate-icon" aria-hidden="true"></div>
+        <h2 id="rotate-title">Rotate to play</h2>
+        <p>Turn your device sideways to enter the Backrooms.</p>
+      </div>
+    </section>
     <script type="module" src="/src/game.js"></script>
   </body>
 </html>

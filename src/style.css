@@ -1,7 +1,8 @@
 :root { color-scheme: dark; font-family: "Courier New", monospace; color: #eee8c5; background: #18160f; }
 * { box-sizing: border-box; }
-body { margin: 0; overflow: hidden; }
+body { margin: 0; overflow: hidden; overscroll-behavior: none; }
 #game, canvas, .vignette, #danger, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
+#game { height: 100dvh; }
 canvas { display: block; z-index: 0; }
 .vignette { z-index: 1; pointer-events: none; background: radial-gradient(ellipse, transparent 38%, #151101a8 100%); }
 .poolrooms .vignette { background: radial-gradient(ellipse, transparent 48%, #0b302d65 100%); }
@@ -25,3 +26,61 @@ button:focus-visible { outline: 2px solid white; outline-offset: 4px; }
 .secondary { display: block; padding: .45rem 0; margin-top: .65rem; color: #eee8c5; border: 0; background: transparent; font-weight: normal; text-decoration: underline; text-underline-offset: .25em; }
 .secondary:hover { background: transparent; color: white; }
 [hidden], #overlay[hidden] { display: none; }
+.touch-help, #rotate-screen { display: none; }
+
+@media (pointer: coarse) {
+  #game { --edge: .85rem; }
+  .controls, #keyboard { display: none; }
+  .touch-help { display: block; margin: 0 0 .7rem; color: #f2e3b5; font-size: .9rem; line-height: 1.4; }
+  .hud {
+    font-size: clamp(.75rem, 2vw, 1rem);
+    padding: max(var(--edge), env(safe-area-inset-top)) max(var(--edge), env(safe-area-inset-right))
+      0 max(var(--edge), env(safe-area-inset-left));
+  }
+  #overlay {
+    padding: max(.65rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+      max(.65rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  }
+  .panel { padding-block: .25rem; }
+  .panel h1 { font-size: clamp(2.2rem, 13dvh, 5rem); margin: .2em 0 .3em; }
+  #eyebrow, #description { margin: 0 0 .65rem; }
+  #touch-controls { position: absolute; inset: 0; z-index: 3; touch-action: none; user-select: none; }
+  #touch-look { position: absolute; inset: 0 0 0 45%; touch-action: none; }
+  #joystick {
+    position: absolute; bottom: max(var(--edge), env(safe-area-inset-bottom));
+    left: max(var(--edge), env(safe-area-inset-left));
+    width: clamp(4.75rem, 29dvh, 8rem); aspect-ratio: 1;
+    display: grid; place-items: center; touch-action: none;
+    border: 1px solid #fff4ce9c; border-radius: 50%; background: #17161279;
+  }
+  #joystick span {
+    width: 40%; aspect-ratio: 1; border: 1px solid #fff4ce;
+    border-radius: 50%; background: #e4cc8da6; pointer-events: none;
+  }
+  #touch-controls button {
+    position: absolute; right: max(var(--edge), env(safe-area-inset-right));
+    min-width: 4.5rem; min-height: 2.75rem; border-radius: .3rem;
+    background: #18160fc9; color: #fff4ce; touch-action: manipulation;
+  }
+  #touch-sprint { bottom: max(var(--edge), env(safe-area-inset-bottom)); }
+  #touch-sprint[aria-pressed="true"] { background: #e4cc8d; color: #18160f; }
+  #touch-pause { top: calc(max(var(--edge), env(safe-area-inset-top)) + 1.6rem); }
+}
+
+@media (pointer: coarse) and (orientation: portrait) {
+  #game { visibility: hidden; }
+  #rotate-screen {
+    display: grid; position: fixed; inset: 0; place-items: center; text-align: center;
+    padding: 1.5rem; background: radial-gradient(ellipse, #3d3520, #18160f 72%);
+  }
+  .rotate-panel { max-width: 25ch; }
+  .rotate-panel h2 { margin: 1.1rem 0 .6rem; font-family: Georgia, serif; font-size: 2.2rem; }
+  .rotate-panel p { margin: 0; line-height: 1.5; }
+  .rotate-icon {
+    width: 3.2rem; height: 2rem; margin: auto; position: relative;
+    border: 2px solid #e4cc8d; border-radius: .45rem; transform: rotate(-20deg);
+  }
+  .rotate-icon::after {
+    content: ""; position: absolute; right: .3rem; top: 36%; width: 2px; height: 28%; background: #e4cc8d;
+  }
+}

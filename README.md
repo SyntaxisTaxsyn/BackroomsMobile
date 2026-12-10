@@ -22,4 +22,12 @@ Open [the game](http://127.0.0.1:5173/) in a desktop browser with WebGL 2. Keep 
 
 Select **Play with keyboard only** to play without capturing the mouse. The exit signal estimates the remaining distance along corridors.
 
-Run `npm.cmd run build` to build into `dist/`.
+## Mobile and installation
+
+Hold your device in landscape. Drag the left joystick to move and swipe on the right side to look. Tap **Sprint** to toggle running and **Pause** to open the menu. Turning the phone upright pauses an active run.
+
+On the deployed HTTPS site, use **Install app** in Chrome or **Share → Add to Home Screen** in iPhone Safari. The production app can play offline after its first successful online load. The service worker is enabled only in production builds so local development keeps Vite’s live updates.
+
+## Deploy
+
+Run `npm.cmd run build` to build into `dist/`. For a local production preview, run `npm.cmd exec vite preview -- --configLoader native` after building. Pushes to `main` build and deploy through the GitHub Actions workflow. In repository settings, set **Pages → Source → GitHub Actions**.

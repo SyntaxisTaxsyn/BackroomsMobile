@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildHunter, buildLevel } from './scene.js';
 import { buildPoolrooms, WATER_HEIGHT, waterClock } from './poolrooms.js';
 import { CELL, canOccupy, center, flood, generateMaze, generatePoolrooms, gridCell, nextCell, start } from './maze.js';
+import { createTouchControls } from './touch.js';
 import './style.css';
 
 const game = document.querySelector('#game');
@@ -17,6 +18,8 @@ const danger = document.querySelector('#danger');
 const signal = document.querySelector('.signal');
 const keys = new Set();
 const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'ShiftLeft', 'ShiftRight']);
+const touchDevice = matchMedia('(pointer: coarse)');
+const portrait = matchMedia('(orientation: portrait)');
 
 function initialize() {
   let renderer;
@@ -47,6 +50,20 @@ function initialize() {
   let stage = 0;
   let map, level, exitDistances, playerDistances, playerCell, hunterTarget;
   let elapsed, travel, yaw, pitch;
+  const touch = createTouchControls((dx, dy) => turn(dx, dy, .005), pause);
+
+  function turn(dx, dy, sensitivity) {
+    yaw -= dx * sensitivity;
+    pitch = THREE.MathUtils.clamp(pitch - dy * sensitivity, -1.24, 1.24);
+  }
+
+  function syncDisplayMode() {
+    const blocked = touchDevice.matches && portrait.matches;
+    if (blocked && state === 'playing') pause();
+    game.inert = blocked;
+    if (touchDevice.matches && document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+    touch.setActive(state === 'playing' && touchDevice.matches && !blocked);
+  }
 
   function resetLevel(nextStage = stage) {
     if (level) {
@@ -93,6 +110,7 @@ function initialize() {
 
   function showMenu(nextState, heading, copy, button, label) {
     state = nextState;
+    touch.setActive(false);
     keys.clear();
     if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
     title.textContent = heading;
@@ -110,12 +128,14 @@ function initialize() {
   }
 
   function begin(useMouse) {
+    if (game.inert) return;
     if (state === 'caught' || state === 'escaped') resetLevel(0);
     state = 'playing';
-    mouseMode = useMouse;
+    mouseMode = useMouse && !touchDevice.matches;
     keys.clear();
     overlay.hidden = true;
-    if (useMouse && renderer.domElement.requestPointerLock) {
+    syncDisplayMode();
+    if (mouseMode && renderer.domElement.requestPointerLock) {
       const request = renderer.domElement.requestPointerLock();
       request?.catch(() => { mouseMode = false; });
     }
@@ -133,8 +153,7 @@ function initialize() {
   document.addEventListener('pointerlockerror', () => { mouseMode = false; });
   document.addEventListener('mousemove', event => {
     if (state !== 'playing' || document.pointerLockElement !== renderer.domElement) return;
-    yaw -= event.movementX * .0022;
-    pitch = THREE.MathUtils.clamp(pitch - event.movementY * .0022, -1.24, 1.24);
+    turn(event.movementX, event.movementY, .0022);
   });
   document.addEventListener('keydown', event => {
     if (state !== 'playing') return;
@@ -145,11 +164,19 @@ function initialize() {
   });
   document.addEventListener('keyup', event => keys.delete(event.code));
   window.addEventListener('blur', () => { if (state === 'playing') pause(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && state === 'playing') pause();
+  });
+  portrait.addEventListener('change', syncDisplayMode);
+  touchDevice.addEventListener('change', syncDisplayMode);
 
   function resize() {
-    camera.aspect = innerWidth / Math.max(innerHeight, 1);
+    const width = game.clientWidth;
+    const height = game.clientHeight;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, touchDevice.matches ? 1.4 : 1.75));
+    camera.aspect = width / Math.max(height, 1);
     camera.updateProjectionMatrix();
-    renderer.setSize(innerWidth, innerHeight);
+    renderer.setSize(width, height, false);
   }
   window.addEventListener('resize', resize);
 
@@ -159,15 +186,15 @@ function initialize() {
     pitch = THREE.MathUtils.clamp(pitch, -1.24, 1.24);
     camera.rotation.set(pitch, yaw, 0);
 
-    const forward = Number(keys.has('KeyW')) - Number(keys.has('KeyS'));
-    const right = Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
-    const sprinting = keys.has('ShiftLeft') || keys.has('ShiftRight');
+    const forward = Number(keys.has('KeyW')) - Number(keys.has('KeyS')) + touch.input.y;
+    const right = Number(keys.has('KeyD')) - Number(keys.has('KeyA')) + touch.input.x;
+    const sprinting = keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.input.sprint;
     const position = camera.position;
     const wet = map.water?.[playerCell[1]][playerCell[0]];
     position.y = THREE.MathUtils.damp(position.y, 1.61 + (wet ? WATER_HEIGHT : 0) + Math.sin(travel * 8) * .025, 12, dt);
     if (!forward && !right) return;
     const speed = sprinting ? 6.9 : 4.15;
-    const step = dt * speed * (wet ? .82 : 1) / Math.hypot(forward, right);
+    const step = dt * speed * (wet ? .82 : 1) / Math.max(1, Math.hypot(forward, right));
     const dx = (right * Math.cos(yaw) - forward * Math.sin(yaw)) * step;
     const dz = (-right * Math.sin(yaw) - forward * Math.cos(yaw)) * step;
     const previousX = position.x;
@@ -228,6 +255,7 @@ function initialize() {
   }
 
   resetLevel();
+  syncDisplayMode();
   resize();
   let last = performance.now();
   renderer.setAnimationLoop(now => {
@@ -235,8 +263,14 @@ function initialize() {
     last = now;
     waterClock.value = now / 1000;
     if (state === 'playing') tick(Math.max(dt, 0));
-    renderer.render(scene, camera);
+    if (!game.inert) renderer.render(scene, camera);
   });
 }
 
 initialize();
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(error => {
+    console.warn('Offline setup failed:', error);
+  });
+}

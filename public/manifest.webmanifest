@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "Fluorescent Depths",
+  "short_name": "Backrooms",
+  "description": "Escape the Backrooms and cross the Poolrooms in a first-person 3D maze game.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#18160f",
+  "theme_color": "#18160f",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
