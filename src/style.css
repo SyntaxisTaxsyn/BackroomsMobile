@@ -30,6 +30,7 @@ button:focus-visible { outline: 2px solid white; outline-offset: 4px; }
 
 @media (pointer: coarse) {
   #game { --edge: .85rem; }
+  button { touch-action: manipulation; }
   .controls, #keyboard { display: none; }
   .touch-help { display: block; margin: 0 0 .7rem; color: #f2e3b5; font-size: .9rem; line-height: 1.4; }
   .hud {
