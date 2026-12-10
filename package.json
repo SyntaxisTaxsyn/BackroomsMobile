@@ -3,7 +3,10 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "scripts": { "dev": "vite --host 127.0.0.1 --strictPort", "build": "vite build" },
+  "scripts": {
+    "dev": "vite --configLoader native --host 127.0.0.1 --strictPort",
+    "build": "vite build --configLoader native"
+  },
   "dependencies": { "three": "0.178.0" },
   "devDependencies": { "vite": "7.1.5" }
 }
