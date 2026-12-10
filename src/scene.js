@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CELL, SIZE, center } from './maze.js';
 
-function texture(paint, width = 128, height = 128) {
+export function texture(paint, width = 128, height = 128) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -67,7 +67,7 @@ const litMaterial = new THREE.MeshBasicMaterial({ color: '#fff1b6' });
 const exitMaterial = new THREE.MeshBasicMaterial({ color: '#8ef488' });
 const height = 2.9;
 
-function box(group, dimensions, material, position) {
+export function box(group, dimensions, material, position) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(...dimensions), material);
   mesh.position.set(...position);
   group.add(mesh);
@@ -109,13 +109,17 @@ export function buildLevel({ grid, exit }) {
   tiles(level, new THREE.BoxGeometry(1.42, .09, .49), fixtureMaterial, lights);
   tiles(level, new THREE.BoxGeometry(1.24, .03, .34), litMaterial, lights.map(([x, y, z]) => [x, y - .055, z]));
 
+  addExit(level, exit, height);
+  return level;
+}
+
+export function addExit(level, exit, ceiling) {
   const [x, z] = exit.map(center);
   box(level, [1.5, .025, 1.5], exitMaterial, [x, .0125, z]);
-  box(level, [1.5, .09, 1.5], exitMaterial, [x, height - .085, z]);
+  box(level, [1.5, .09, 1.5], exitMaterial, [x, ceiling - .085, z]);
   const beacon = new THREE.PointLight('#9aff79', 14, 8, 2);
   beacon.position.set(x, 1.6, z);
   level.add(beacon);
-  return level;
 }
 
 export function buildHunter() {

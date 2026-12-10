@@ -4,6 +4,8 @@ body { margin: 0; overflow: hidden; }
 #game, canvas, .vignette, #danger, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
 canvas { display: block; z-index: 0; }
 .vignette { z-index: 1; pointer-events: none; background: radial-gradient(ellipse, transparent 38%, #151101a8 100%); }
+.poolrooms .vignette { background: radial-gradient(ellipse, transparent 48%, #0b302d65 100%); }
+.poolrooms .signal, .poolrooms .controls { color: #defff5; }
 #danger { z-index: 2; pointer-events: none; opacity: 0; box-shadow: inset 0 0 12vmin 2vmin #831c08; }
 .hud, .controls, .crosshair { position: absolute; z-index: 3; text-shadow: 0 2px 4px #000; pointer-events: none; }
 .hud { top: 0; left: 0; right: 0; padding: clamp(1rem, 3vw, 2rem); display: flex; justify-content: space-between; gap: 1rem; font-weight: 700; }

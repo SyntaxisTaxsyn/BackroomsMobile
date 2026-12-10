@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildHunter, buildLevel } from './scene.js';
-import { CELL, canOccupy, center, flood, generateMaze, gridCell, isOpen, nextCell, start } from './maze.js';
+import { buildPoolrooms, WATER_HEIGHT, waterClock } from './poolrooms.js';
+import { CELL, canOccupy, center, flood, generateMaze, generatePoolrooms, gridCell, nextCell, start } from './maze.js';
 import './style.css';
 
 const game = document.querySelector('#game');
@@ -13,6 +14,7 @@ const keyboardButton = document.querySelector('#keyboard');
 const reroll = document.querySelector('#reroll');
 const distance = document.querySelector('#distance');
 const danger = document.querySelector('#danger');
+const signal = document.querySelector('.signal');
 const keys = new Set();
 const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'ShiftLeft', 'ShiftRight']);
 
@@ -33,7 +35,8 @@ function initialize() {
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2('#292317', .085);
-  scene.add(new THREE.HemisphereLight('#fff1c8', '#655139', 2.2));
+  const ambient = new THREE.HemisphereLight('#fff1c8', '#655139', 2.2);
+  scene.add(ambient);
   const camera = new THREE.PerspectiveCamera(74, 1, .05, 55);
   camera.rotation.order = 'YXZ';
   const hunter = buildHunter();
@@ -41,10 +44,11 @@ function initialize() {
 
   let state = 'intro';
   let mouseMode = false;
+  let stage = 0;
   let map, level, exitDistances, playerDistances, playerCell, hunterTarget;
   let elapsed, travel, yaw, pitch;
 
-  function resetLevel() {
+  function resetLevel(nextStage = stage) {
     if (level) {
       scene.remove(level);
       level.traverse(object => {
@@ -52,18 +56,31 @@ function initialize() {
         if (object.isInstancedMesh) object.dispose();
       });
     }
-    map = generateMaze();
-    level = buildLevel(map);
+    stage = nextStage;
+    map = stage === 0 ? generateMaze() : generatePoolrooms();
+    level = stage === 0 ? buildLevel(map) : buildPoolrooms(map);
     scene.add(level);
     exitDistances = flood(map.grid, map.exit).distances;
-    playerCell = start;
+    playerCell = map.spawn ?? start;
     playerDistances = flood(map.grid, playerCell).distances;
-    camera.position.set(center(start[0]), 1.61, center(start[1]));
-    yaw = isOpen(map.grid, 2, 1) ? -Math.PI / 2 : Math.PI;
+    camera.position.set(center(playerCell[0]), 1.61, center(playerCell[1]));
+    yaw = stage === 0 ? -Math.PI / 2 : 0;
     pitch = 0;
     camera.rotation.set(pitch, yaw, 0);
-    hunter.position.set(center(map.hunter[0]), 0, center(map.hunter[1]));
-    hunterTarget = map.hunter;
+    hunter.visible = stage === 0;
+    if (map.hunter) {
+      hunter.position.set(center(map.hunter[0]), 0, center(map.hunter[1]));
+      hunterTarget = map.hunter;
+    }
+    const fogColor = stage === 0 ? '#292317' : '#86aaa7';
+    scene.fog.color.set(fogColor);
+    scene.fog.density = stage === 0 ? .085 : .029;
+    renderer.setClearColor(fogColor);
+    ambient.color.set(stage === 0 ? '#fff1c8' : '#e2fffb');
+    ambient.groundColor.set(stage === 0 ? '#655139' : '#527c75');
+    ambient.intensity = stage === 0 ? 2.2 : 2.55;
+    signal.textContent = stage === 0 ? '● LEVEL 00' : '● LEVEL 01 / POOLROOMS';
+    game.classList.toggle('poolrooms', stage === 1);
     elapsed = travel = 0;
     danger.style.opacity = '0';
     updateSignal();
@@ -89,11 +106,11 @@ function initialize() {
   }
 
   function pause() {
-    showMenu('paused', 'Paused', 'The maze will be here when you return.', 'Resume', 'LEVEL 00 / PAUSED');
+    showMenu('paused', 'Paused', 'Resume when you’re ready.', 'Resume', `LEVEL 0${stage} / PAUSED`);
   }
 
   function begin(useMouse) {
-    if (state === 'caught' || state === 'escaped') resetLevel();
+    if (state === 'caught' || state === 'escaped') resetLevel(0);
     state = 'playing';
     mouseMode = useMouse;
     keys.clear();
@@ -145,21 +162,23 @@ function initialize() {
     const forward = Number(keys.has('KeyW')) - Number(keys.has('KeyS'));
     const right = Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
     const sprinting = keys.has('ShiftLeft') || keys.has('ShiftRight');
+    const position = camera.position;
+    const wet = map.water?.[playerCell[1]][playerCell[0]];
+    position.y = THREE.MathUtils.damp(position.y, 1.61 + (wet ? WATER_HEIGHT : 0) + Math.sin(travel * 8) * .025, 12, dt);
     if (!forward && !right) return;
-    const step = dt * (sprinting ? 4.7 : 2.9) / Math.hypot(forward, right);
+    const speed = sprinting ? 6.9 : 4.15;
+    const step = dt * speed * (wet ? .82 : 1) / Math.hypot(forward, right);
     const dx = (right * Math.cos(yaw) - forward * Math.sin(yaw)) * step;
     const dz = (-right * Math.sin(yaw) - forward * Math.cos(yaw)) * step;
-    const position = camera.position;
     const previousX = position.x;
     const previousZ = position.z;
     if (canOccupy(map.grid, position.x + dx, position.z, .27)) position.x += dx;
     if (canOccupy(map.grid, position.x, position.z + dz, .27)) position.z += dz;
     travel += Math.hypot(position.x - previousX, position.z - previousZ);
-    position.y = 1.61 + Math.sin(travel * 8) * .031;
   }
 
   function moveHunter(dt) {
-    if (elapsed < 5) return;
+    if (elapsed < 7) return;
     const position = hunter.position;
     let [targetX, targetZ] = hunterTarget.map(center);
     if (Math.hypot(targetX - position.x, targetZ - position.z) < .001) {
@@ -192,14 +211,19 @@ function initialize() {
       playerDistances = flood(map.grid, playerCell).distances;
       updateSignal();
     }
-    moveHunter(dt);
-    const separation = Math.hypot(x - hunter.position.x, z - hunter.position.z);
-    const hunterPath = playerDistances[gridCell(hunter.position.z)][gridCell(hunter.position.x)];
-    danger.style.opacity = elapsed < 5 || hunterPath > 2 ? '0' : String(Math.max(0, 1 - separation / 7));
-    if (separation < .67) {
-      showMenu('caught', 'It found you.', 'The corridors shift every time you enter.', 'Try a new maze', 'LEVEL 00 / SIGNAL LOST');
-    } else if (Math.hypot(x - center(map.exit[0]), z - center(map.exit[1])) < .72) {
-      showMenu('escaped', 'You escaped.', `You reached the exit in ${Math.ceil(elapsed)} seconds.`, 'Enter a new maze', 'LEVEL 00 / EXIT FOUND');
+    if (stage === 0) {
+      moveHunter(dt);
+      const separation = Math.hypot(x - hunter.position.x, z - hunter.position.z);
+      const hunterPath = playerDistances[gridCell(hunter.position.z)][gridCell(hunter.position.x)];
+      danger.style.opacity = elapsed < 7 || hunterPath > 2 ? '0' : String(Math.max(0, 1 - separation / 7));
+      if (separation < .67) {
+        showMenu('caught', 'It found you.', 'The corridors shift every time you enter.', 'Try a new maze', 'LEVEL 00 / SIGNAL LOST');
+        return;
+      }
+    }
+    if (Math.hypot(x - center(map.exit[0]), z - center(map.exit[1])) < .72) {
+      if (stage === 0) resetLevel(1);
+      else showMenu('escaped', 'You escaped.', 'You found your way out of the Poolrooms.', 'Start a new run', 'LEVEL 01 / EXIT FOUND');
     }
   }
 
@@ -209,6 +233,7 @@ function initialize() {
   renderer.setAnimationLoop(now => {
     const dt = Math.min((now - last) / 1000, .05);
     last = now;
+    waterClock.value = now / 1000;
     if (state === 'playing') tick(Math.max(dt, 0));
     renderer.render(scene, camera);
   });
