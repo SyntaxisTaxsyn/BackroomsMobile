@@ -22,6 +22,20 @@ Open [the game](http://127.0.0.1:5173/) in a desktop browser with WebGL 2. Keep 
 
 Select **Play with keyboard only** to play without capturing the mouse. The exit signal estimates the remaining distance along corridors.
 
+## Game controllers
+
+Connect a controller to your computer or pair it with your phone, then press a button while the game is open. The game automatically switches its hints and hides the touch controls. If it does not switch, select **Use controller** from the start or pause menu, then press a controller button again. The browser must expose the controller through its standard Gamepad API mapping.
+
+| PlayStation | Xbox | Action |
+| --- | --- | --- |
+| Left stick | Left stick | Move |
+| Right stick | Right stick | Look |
+| R2 | RT | Hold to sprint |
+| Options | Menu | Pause or resume |
+| D-pad and Cross | D-pad and A | Navigate and select in menus |
+
+If a controller disconnects during play, the game pauses. Reconnect it, or resume with keyboard and mouse or touch. You can switch back manually in the start or pause menu.
+
 ## Mobile and installation
 
 Hold your device in landscape. Drag the left joystick to move and swipe on the right side to look. Tap **Sprint** to toggle running and **Pause** to open the menu. Turning the phone upright pauses an active run.

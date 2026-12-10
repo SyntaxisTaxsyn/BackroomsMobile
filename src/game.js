@@ -3,6 +3,7 @@ import { buildHunter, buildLevel } from './scene.js';
 import { buildPoolrooms, WATER_HEIGHT, waterClock } from './poolrooms.js';
 import { CELL, canOccupy, center, flood, generateMaze, generatePoolrooms, gridCell, nextCell, start } from './maze.js';
 import { createTouchControls } from './touch.js';
+import { createGamepads } from './gamepad.js';
 import { backrooms, chaseSpeed, poolrooms, selectTheme } from './themes.js';
 import './style.css';
 
@@ -13,6 +14,11 @@ const eyebrow = document.querySelector('#eyebrow');
 const description = document.querySelector('#description');
 const startButton = document.querySelector('#start');
 const keyboardButton = document.querySelector('#keyboard');
+const controllerButton = document.querySelector('#controller-mode');
+const controllerStatus = document.querySelector('#controller-status');
+const controllerHints = document.querySelector('#controller-hints');
+const controllerSprint = document.querySelector('#controller-sprint');
+const controllerPause = document.querySelector('#controller-pause');
 const reroll = document.querySelector('#reroll');
 const distance = document.querySelector('#distance');
 const danger = document.querySelector('#danger');
@@ -29,7 +35,7 @@ function initialize() {
   } catch {
     title.textContent = '3D unavailable';
     description.textContent = 'This game needs a browser with WebGL 2 enabled.';
-    startButton.disabled = keyboardButton.disabled = true;
+    startButton.disabled = keyboardButton.disabled = controllerButton.disabled = true;
     return;
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
@@ -48,6 +54,9 @@ function initialize() {
 
   let state = 'intro';
   let mouseMode = false;
+  let inputMode = 'native';
+  const gamepads = createGamepads();
+  let controller = gamepads.poll();
   let stage = 0;
   let theme = backrooms;
   let remainingThemes = [];
@@ -62,11 +71,88 @@ function initialize() {
 
   function syncDisplayMode() {
     const blocked = touchDevice.matches && portrait.matches;
-    if (blocked && state === 'playing') pause();
+    if (blocked && state === 'playing') {
+      pause();
+      return;
+    }
     game.inert = blocked;
     game.classList.toggle('playing', state === 'playing' && !blocked);
-    if (touchDevice.matches && document.pointerLockElement === renderer.domElement) document.exitPointerLock();
-    touch.setActive(state === 'playing' && touchDevice.matches && !blocked);
+    const usingController = inputMode === 'controller';
+    if ((touchDevice.matches || usingController) && document.pointerLockElement === renderer.domElement) {
+      mouseMode = false;
+      document.exitPointerLock();
+    }
+    game.classList.toggle('using-controller', usingController);
+    touch.setActive(state === 'playing' && touchDevice.matches && !usingController && !blocked);
+    controllerHints.hidden = state !== 'playing' || !usingController || !controller.pad;
+    controllerSprint.textContent = controller.labels.sprint;
+    controllerPause.textContent = controller.labels.pause;
+    controllerButton.textContent = usingController
+      ? (touchDevice.matches ? 'Use touch controls' : 'Use keyboard and mouse')
+      : 'Use controller';
+    controllerStatus.hidden = !usingController;
+    let status = 'Press a button on your paired controller.';
+    if (controller.pad) {
+      status = `D-pad to choose · ${controller.labels.confirm} to select`;
+      if (state === 'paused') status += ` · ${controller.labels.pause} to resume`;
+    } else if (!controller.available) {
+      status = 'Controller input is unavailable in this browser.';
+    } else if (controller.unsupported) {
+      status = 'This browser did not provide a standard layout for that controller.';
+    }
+    if (controllerStatus.textContent !== status) controllerStatus.textContent = status;
+    startButton.disabled = usingController && !controller.pad;
+  }
+
+  function selectInput(mode) {
+    if (mode !== inputMode) {
+      inputMode = mode;
+      keys.clear();
+      if (mode === 'controller') mouseMode = false;
+    }
+    syncDisplayMode();
+  }
+
+  function pollController() {
+    const old = controller;
+    controller = gamepads.poll();
+    if (!controller.pad && old.pad && inputMode === 'controller') {
+      selectInput('native');
+      if (state === 'playing') {
+        showMenu('paused', 'Paused', 'Controller disconnected. Reconnect it or resume with the controls on this device.',
+          'Resume', `${levelNumber()} / PAUSED`);
+      }
+      return;
+    }
+    const activated = controller.pad && (controller.changed || controller.interacted) && inputMode !== 'controller';
+    if (activated) {
+      selectInput('controller');
+    } else if (controller.changed || controller.unsupported !== old.unsupported || controller.available !== old.available) {
+      syncDisplayMode();
+    }
+    if (game.inert || inputMode !== 'controller' || !controller.pad || !document.hasFocus()) return;
+    if (state !== 'playing' && (activated || !old.pad)) startButton.focus();
+
+    if (state === 'playing') {
+      if (controller.pause) pause();
+      return;
+    }
+    if (state === 'paused' && controller.pause) {
+      begin(false);
+      return;
+    }
+    if (controller.previous || controller.next || controller.confirm) {
+      const choices = [...overlay.querySelectorAll('button')].filter(button =>
+        !button.disabled && button.getClientRects().length);
+      const focused = choices.indexOf(document.activeElement);
+      if (controller.confirm) {
+        (choices[focused] ?? startButton).click();
+      } else if (choices.length) {
+        const step = controller.previous ? -1 : 1;
+        const next = focused < 0 ? 0 : (focused + step + choices.length) % choices.length;
+        choices[next].focus();
+      }
+    }
   }
 
   function resetLevel() {
@@ -126,8 +212,6 @@ function initialize() {
 
   function showMenu(nextState, heading, copy, button, label) {
     state = nextState;
-    game.classList.remove('playing');
-    touch.setActive(false);
     keys.clear();
     if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
     title.textContent = heading;
@@ -137,6 +221,7 @@ function initialize() {
     eyebrow.textContent = label;
     reroll.hidden = nextState !== 'paused';
     overlay.hidden = false;
+    syncDisplayMode();
     startButton.focus();
   }
 
@@ -153,7 +238,7 @@ function initialize() {
       resetLevel();
     }
     state = 'playing';
-    mouseMode = useMouse && !touchDevice.matches;
+    mouseMode = useMouse && !touchDevice.matches && inputMode !== 'controller';
     keys.clear();
     overlay.hidden = true;
     syncDisplayMode();
@@ -164,12 +249,28 @@ function initialize() {
   }
 
   startButton.addEventListener('click', () => begin(true));
-  keyboardButton.addEventListener('click', () => begin(false));
+  keyboardButton.addEventListener('click', () => {
+    selectInput('native');
+    begin(false);
+  });
+  controllerButton.addEventListener('click', () => {
+    selectInput(inputMode === 'controller' ? 'native' : 'controller');
+    if (!startButton.disabled) startButton.focus();
+  });
+  renderer.domElement.addEventListener('click', () => {
+    if (state !== 'playing' || inputMode !== 'controller') return;
+    selectInput('native');
+    if (!touchDevice.matches) begin(true);
+  });
   reroll.addEventListener('click', () => {
     resetLevel();
     begin(false);
   });
   document.addEventListener('pointerlockchange', () => {
+    if (inputMode === 'controller' && document.pointerLockElement === renderer.domElement) {
+      document.exitPointerLock();
+      return;
+    }
     if (mouseMode && state === 'playing' && !document.pointerLockElement) pause();
   });
   document.addEventListener('pointerlockerror', () => { mouseMode = false; });
@@ -181,6 +282,7 @@ function initialize() {
     if (state !== 'playing') return;
     if (event.code === 'Escape') pause();
     if (!movementKeys.has(event.code)) return;
+    if (inputMode === 'controller') selectInput('native');
     keys.add(event.code);
     event.preventDefault();
   });
@@ -210,12 +312,14 @@ function initialize() {
   function movePlayer(dt) {
     yaw += (Number(keys.has('ArrowLeft')) - Number(keys.has('ArrowRight'))) * dt * 1.95;
     pitch += (Number(keys.has('ArrowUp')) - Number(keys.has('ArrowDown'))) * dt * 1.35;
+    const pad = inputMode === 'controller' ? controller.pad : undefined;
+    if (pad) turn(pad.look.x * dt, pad.look.y * dt, 2.65);
     pitch = THREE.MathUtils.clamp(pitch, -1.24, 1.24);
     camera.rotation.set(pitch, yaw, 0);
 
-    const forward = Number(keys.has('KeyW')) - Number(keys.has('KeyS')) + touch.input.y;
-    const right = Number(keys.has('KeyD')) - Number(keys.has('KeyA')) + touch.input.x;
-    const sprinting = keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.input.sprint;
+    const forward = pad ? -pad.move.y : Number(keys.has('KeyW')) - Number(keys.has('KeyS')) + touch.input.y;
+    const right = pad ? pad.move.x : Number(keys.has('KeyD')) - Number(keys.has('KeyA')) + touch.input.x;
+    const sprinting = pad ? controller.sprint : keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.input.sprint;
     const position = camera.position;
     const wet = map.water?.[playerCell[1]][playerCell[0]];
     position.y = THREE.MathUtils.damp(position.y, 1.61 + (wet ? WATER_HEIGHT : 0) + Math.sin(travel * 8) * .025, 12, dt);
@@ -281,13 +385,14 @@ function initialize() {
   }
 
   resetLevel();
-  syncDisplayMode();
+  selectInput(controller.pad ? 'controller' : 'native');
   resize();
   let last = performance.now();
   renderer.setAnimationLoop(now => {
     const dt = Math.min((now - last) / 1000, .05);
     last = now;
     waterClock.value = now / 1000;
+    if (!document.hidden) pollController();
     if (state === 'playing') tick(Math.max(dt, 0));
     if (!game.inert) renderer.render(scene, camera);
   });

@@ -19,6 +19,9 @@
       <div class="crosshair" aria-hidden="true">+</div>
       <div id="danger" aria-hidden="true"></div>
       <aside class="controls">WASD <span>Move</span> · Mouse / Arrows <span>Look</span> · Shift <span>Sprint</span> · Esc <span>Pause</span></aside>
+      <aside id="controller-hints" class="controls" hidden>
+        Left stick <span>Move</span> · Right stick <span>Look</span> · <b id="controller-sprint"></b> <span>Sprint</span> · <b id="controller-pause"></b> <span>Pause</span>
+      </aside>
       <div id="touch-controls" hidden>
         <div id="touch-look" aria-hidden="true"></div>
         <div id="joystick" aria-hidden="true"><span></span></div>
@@ -31,9 +34,13 @@
           <h1 id="title">Fluorescent<br>Depths</h1>
           <p id="description">Follow the exit signal to the Poolrooms. Something is following you.</p>
           <p class="touch-help">Left thumb moves. Drag the right side to look. Tap Sprint to toggle.</p>
+          <p id="controller-status" role="status" hidden></p>
           <button id="start">Enter the maze</button>
-          <button id="keyboard" class="secondary">Play with keyboard only</button>
-          <button id="reroll" class="secondary" hidden>Generate a new maze</button>
+          <div class="menu-options">
+            <button id="keyboard" class="secondary">Play with keyboard only</button>
+            <button id="controller-mode" class="secondary">Use controller</button>
+            <button id="reroll" class="secondary" hidden>Generate a new maze</button>
+          </div>
         </div>
       </section>
     </main>

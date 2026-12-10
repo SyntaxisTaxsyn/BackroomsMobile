@@ -25,6 +25,10 @@ button:hover { background: #fff0b8; }
 button:focus-visible { outline: 2px solid white; outline-offset: 4px; }
 .secondary { display: block; padding: .45rem 0; margin-top: .65rem; color: #eee8c5; border: 0; background: transparent; font-weight: normal; text-decoration: underline; text-underline-offset: .25em; }
 .secondary:hover { background: transparent; color: white; }
+.menu-options { display: flex; flex-wrap: wrap; gap: 0 1rem; align-items: center; }
+#controller-status { margin: 0 0 .7rem; color: #f2e3b5; font-size: .9rem; line-height: 1.4; }
+.using-controller .controls:not(#controller-hints), .using-controller .touch-help, .using-controller #keyboard { display: none; }
+#controller-hints { bottom: env(safe-area-inset-bottom); }
 [hidden], #overlay[hidden] { display: none; }
 .touch-help, #rotate-screen { display: none; }
 
@@ -39,6 +43,7 @@ button:focus-visible { outline: 2px solid white; outline-offset: 4px; }
   #game.playing { touch-action: none; }
   button { touch-action: manipulation; }
   .controls, #keyboard { display: none; }
+  #controller-hints:not([hidden]) { display: block; padding: .65rem 1rem; }
   .touch-help { display: block; margin: 0 0 .7rem; color: #f2e3b5; font-size: .9rem; line-height: 1.4; }
   .hud {
     font-size: clamp(.75rem, 2vw, 1rem);
