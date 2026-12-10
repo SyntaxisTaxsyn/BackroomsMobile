@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fluorescent Depths</title>
+  </head>
+  <body>
+    <main id="game" aria-label="Fluorescent Depths game">
+      <div class="vignette" aria-hidden="true"></div>
+      <header class="hud">
+        <span class="signal">● LEVEL 00</span>
+        <span id="distance" aria-live="off"></span>
+      </header>
+      <div class="crosshair" aria-hidden="true">+</div>
+      <div id="danger" aria-hidden="true"></div>
+      <aside class="controls">WASD <span>Move</span> · Mouse / Arrows <span>Look</span> · Shift <span>Sprint</span> · Esc <span>Pause</span></aside>
+      <section id="overlay">
+        <div class="panel">
+          <p id="eyebrow">THE BACKROOMS / LEVEL 00</p>
+          <h1 id="title">Fluorescent<br>Depths</h1>
+          <p id="description">Follow the exit signal through the maze. Something is following you.</p>
+          <button id="start">Enter the maze</button>
+          <button id="keyboard" class="secondary">Play with keyboard only</button>
+          <button id="reroll" class="secondary" hidden>Generate a new maze</button>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/src/game.js"></script>
+  </body>
+</html>
