@@ -25,7 +25,7 @@ self.addEventListener('fetch', event => {
     event.respondWith(fetch(request).catch(async () => (await caches.open(cacheName)).match(offlinePage)));
   } else if (assets.has(request.url)) {
     event.respondWith((async () => {
-      const cached = await (await caches.open(cacheName)).match(request);
+      const cached = await (await caches.open(cacheName)).match(request.url, { ignoreVary: true });
       return cached || fetch(request);
     })());
   }
