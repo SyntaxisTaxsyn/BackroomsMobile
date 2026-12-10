@@ -1,6 +1,6 @@
 # Fluorescent Depths
 
-A first-person 3D Backrooms game. Every run generates a connected maze. Follow the exit signal to the green pad while a shadow figure tracks you through the corridors of Level 0. The pad leads straight to Level 1, the Poolrooms. Cross the tiled walkways or wade through the pools to reach the final exit.
+A first-person 3D Backrooms game with procedurally generated mazes. Follow the green exit pads from the Backrooms into the Poolrooms, then through a shuffled cycle of the Service Tunnels, the Archive and the Concrete Atrium. The pursuer follows you in every level and gets faster as you go deeper. In the Poolrooms, use the dry walkways to keep your speed or wade across a basin to cut a corner.
 
 ## Play locally
 

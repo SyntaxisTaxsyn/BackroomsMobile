@@ -3,6 +3,7 @@ import { buildHunter, buildLevel } from './scene.js';
 import { buildPoolrooms, WATER_HEIGHT, waterClock } from './poolrooms.js';
 import { CELL, canOccupy, center, flood, generateMaze, generatePoolrooms, gridCell, nextCell, start } from './maze.js';
 import { createTouchControls } from './touch.js';
+import { backrooms, chaseSpeed, poolrooms, selectTheme } from './themes.js';
 import './style.css';
 
 const game = document.querySelector('#game');
@@ -48,6 +49,8 @@ function initialize() {
   let state = 'intro';
   let mouseMode = false;
   let stage = 0;
+  let theme = backrooms;
+  let remainingThemes = [];
   let map, level, exitDistances, playerDistances, playerCell, hunterTarget;
   let elapsed, travel, yaw, pitch;
   const touch = createTouchControls((dx, dy) => turn(dx, dy, .005), pause);
@@ -61,46 +64,59 @@ function initialize() {
     const blocked = touchDevice.matches && portrait.matches;
     if (blocked && state === 'playing') pause();
     game.inert = blocked;
+    game.classList.toggle('playing', state === 'playing' && !blocked);
     if (touchDevice.matches && document.pointerLockElement === renderer.domElement) document.exitPointerLock();
     touch.setActive(state === 'playing' && touchDevice.matches && !blocked);
   }
 
-  function resetLevel(nextStage = stage) {
+  function resetLevel() {
     if (level) {
       scene.remove(level);
+      level.userData.disposeMaterial?.dispose();
       level.traverse(object => {
         object.geometry?.dispose();
         if (object.isInstancedMesh) object.dispose();
       });
     }
-    stage = nextStage;
-    map = stage === 0 ? generateMaze() : generatePoolrooms();
-    level = stage === 0 ? buildLevel(map) : buildPoolrooms(map);
+    map = theme === poolrooms ? generatePoolrooms() : generateMaze(theme.layout);
+    level = theme === poolrooms ? buildPoolrooms(map) : buildLevel(map, theme);
     scene.add(level);
     exitDistances = flood(map.grid, map.exit).distances;
-    playerCell = map.spawn ?? start;
+    playerCell = start;
     playerDistances = flood(map.grid, playerCell).distances;
     camera.position.set(center(playerCell[0]), 1.61, center(playerCell[1]));
-    yaw = stage === 0 ? -Math.PI / 2 : 0;
+    yaw = -Math.PI * (theme === poolrooms ? .62 : .5);
     pitch = 0;
     camera.rotation.set(pitch, yaw, 0);
-    hunter.visible = stage === 0;
-    if (map.hunter) {
-      hunter.position.set(center(map.hunter[0]), 0, center(map.hunter[1]));
-      hunterTarget = map.hunter;
-    }
-    const fogColor = stage === 0 ? '#292317' : '#86aaa7';
-    scene.fog.color.set(fogColor);
-    scene.fog.density = stage === 0 ? .085 : .029;
-    renderer.setClearColor(fogColor);
-    ambient.color.set(stage === 0 ? '#fff1c8' : '#e2fffb');
-    ambient.groundColor.set(stage === 0 ? '#655139' : '#527c75');
-    ambient.intensity = stage === 0 ? 2.2 : 2.55;
-    signal.textContent = stage === 0 ? '● LEVEL 00' : '● LEVEL 01 / POOLROOMS';
-    game.classList.toggle('poolrooms', stage === 1);
+    hunter.position.set(center(map.hunter[0]), map.water?.[map.hunter[1]][map.hunter[0]] ? WATER_HEIGHT : 0, center(map.hunter[1]));
+    hunterTarget = map.hunter;
+    scene.fog.color.set(theme.fog);
+    scene.fog.density = theme.density;
+    renderer.setClearColor(theme.fog);
+    ambient.color.set(theme.sky);
+    ambient.groundColor.set(theme.ground);
+    ambient.intensity = theme.brightness;
+    signal.textContent = `● ${levelNumber()} / ${theme.name.toUpperCase()}`;
+    game.classList.toggle('poolrooms', theme === poolrooms);
     elapsed = travel = 0;
     danger.style.opacity = '0';
     updateSignal();
+  }
+
+  function levelNumber() {
+    return `LEVEL ${String(stage).padStart(2, '0')}`;
+  }
+
+  function advance() {
+    stage++;
+    if (stage === 1) {
+      theme = poolrooms;
+    } else {
+      const next = selectTheme(remainingThemes, theme);
+      theme = next.theme;
+      remainingThemes = next.remaining;
+    }
+    resetLevel();
   }
 
   function updateSignal() {
@@ -110,6 +126,7 @@ function initialize() {
 
   function showMenu(nextState, heading, copy, button, label) {
     state = nextState;
+    game.classList.remove('playing');
     touch.setActive(false);
     keys.clear();
     if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
@@ -124,12 +141,17 @@ function initialize() {
   }
 
   function pause() {
-    showMenu('paused', 'Paused', 'Resume when you’re ready.', 'Resume', `LEVEL 0${stage} / PAUSED`);
+    showMenu('paused', 'Paused', 'Resume when you’re ready.', 'Resume', `${levelNumber()} / PAUSED`);
   }
 
   function begin(useMouse) {
     if (game.inert) return;
-    if (state === 'caught' || state === 'escaped') resetLevel(0);
+    if (state === 'caught') {
+      stage = 0;
+      theme = backrooms;
+      remainingThemes = [];
+      resetLevel();
+    }
     state = 'playing';
     mouseMode = useMouse && !touchDevice.matches;
     keys.clear();
@@ -164,6 +186,11 @@ function initialize() {
   });
   document.addEventListener('keyup', event => keys.delete(event.code));
   window.addEventListener('blur', () => { if (state === 'playing') pause(); });
+  for (const surface of [game, document.querySelector('#rotate-screen')]) {
+    for (const type of ['selectstart', 'contextmenu']) {
+      surface.addEventListener(type, event => { if (touchDevice.matches) event.preventDefault(); });
+    }
+  }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && state === 'playing') pause();
   });
@@ -221,9 +248,11 @@ function initialize() {
     const dz = targetZ - position.z;
     const remaining = Math.hypot(dx, dz);
     if (remaining === 0) return;
-    const step = Math.min(remaining, dt * Math.min(2.78, 2.18 + elapsed * .008));
+    const wet = map.water?.[gridCell(position.z)][gridCell(position.x)];
+    const step = Math.min(remaining, dt * chaseSpeed(stage, elapsed) * (wet ? .82 : 1));
     position.x += dx * step / remaining;
     position.z += dz * step / remaining;
+    position.y = THREE.MathUtils.damp(position.y, wet ? WATER_HEIGHT : 0, 12, dt);
     hunter.rotation.y = Math.atan2(dx, dz);
     hunter.scale.y = 1 + Math.sin(elapsed * 10) * .022;
   }
@@ -238,19 +267,16 @@ function initialize() {
       playerDistances = flood(map.grid, playerCell).distances;
       updateSignal();
     }
-    if (stage === 0) {
-      moveHunter(dt);
-      const separation = Math.hypot(x - hunter.position.x, z - hunter.position.z);
-      const hunterPath = playerDistances[gridCell(hunter.position.z)][gridCell(hunter.position.x)];
-      danger.style.opacity = elapsed < 7 || hunterPath > 2 ? '0' : String(Math.max(0, 1 - separation / 7));
-      if (separation < .67) {
-        showMenu('caught', 'It found you.', 'The corridors shift every time you enter.', 'Try a new maze', 'LEVEL 00 / SIGNAL LOST');
-        return;
-      }
-    }
     if (Math.hypot(x - center(map.exit[0]), z - center(map.exit[1])) < .72) {
-      if (stage === 0) resetLevel(1);
-      else showMenu('escaped', 'You escaped.', 'You found your way out of the Poolrooms.', 'Start a new run', 'LEVEL 01 / EXIT FOUND');
+      advance();
+      return;
+    }
+    moveHunter(dt);
+    const separation = Math.hypot(x - hunter.position.x, z - hunter.position.z);
+    const hunterPath = playerDistances[gridCell(hunter.position.z)][gridCell(hunter.position.x)];
+    danger.style.opacity = elapsed < 7 || hunterPath > 2 ? '0' : String(Math.max(0, 1 - separation / 7));
+    if (separation < .67) {
+      showMenu('caught', 'It found you.', 'The corridors shift every time you enter.', 'Start a new run', `${levelNumber()} / SIGNAL LOST`);
     }
   }
 

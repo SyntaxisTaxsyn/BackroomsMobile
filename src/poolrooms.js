@@ -1,10 +1,9 @@
 import * as THREE from 'three';
-import { CELL, SIZE, center } from './maze.js';
-import { addExit, box, texture } from './scene.js';
+import { CELL, center, isOpen } from './maze.js';
+import { addExit, box, texture, tiles as batch } from './scene.js';
 
-const HEIGHT = 8.2;
+const HEIGHT = 6.4;
 export const WATER_HEIGHT = -.36;
-const extent = SIZE * CELL;
 const tiles = texture((ctx, width, height) => {
   ctx.fillStyle = '#909f9c';
   ctx.fillRect(0, 0, width, height);
@@ -61,9 +60,9 @@ const waterMaterial = new THREE.ShaderMaterial({
   `,
 });
 
-function tileBox(group, dimensions, position) {
-  const mesh = box(group, dimensions, porcelain, position);
-  const uv = mesh.geometry.attributes.uv;
+function tiledBox(dimensions) {
+  const geometry = new THREE.BoxGeometry(...dimensions);
+  const uv = geometry.attributes.uv;
   const [width, height, depth] = dimensions;
   const faces = [[depth, height], [depth, height], [width, depth], [width, depth], [width, height], [width, height]];
   for (const [face, [uScale, vScale]] of faces.entries()) {
@@ -71,6 +70,13 @@ function tileBox(group, dimensions, position) {
       uv.setXY(i, uv.getX(i) * uScale * .31, uv.getY(i) * vScale * .31);
     }
   }
+  return geometry;
+}
+
+function tileBox(group, dimensions, position) {
+  const mesh = new THREE.Mesh(tiledBox(dimensions), porcelain);
+  mesh.position.set(...position);
+  group.add(mesh);
 }
 
 function addWater(level, { left, right, front, back }) {
@@ -102,39 +108,50 @@ function addArch(level, x1, x2, z) {
   shape.absellipse(0, 0, inner, 1.65, 0, Math.PI, false, 0);
   shape.closePath();
   const mesh = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: .9, bevelEnabled: false, curveSegments: 24 }), porcelain);
-  mesh.position.set(centerX, 4.65, z - .45);
+  mesh.position.set(centerX, 2.45, z - .45);
   level.add(mesh);
 }
 
 export function buildPoolrooms({ grid, pools, water, exit }) {
   const level = new THREE.Group();
-  box(level, [extent, .2, extent], ceiling, [extent / 2, HEIGHT + .1, extent / 2]);
-  for (const edge of [CELL / 2, extent - CELL / 2]) {
-    tileBox(level, [CELL, HEIGHT, extent], [edge, HEIGHT / 2, extent / 2]);
-    tileBox(level, [extent - CELL * 2, HEIGHT, CELL], [extent / 2, HEIGHT / 2, edge]);
-  }
-  for (let z = 1; z < SIZE - 1; z++) {
-    for (let x = 1; x < SIZE - 1; x++) {
-      if (!water[z][x]) tileBox(level, [CELL, .2, CELL], [center(x), -.1, center(z)]);
+  const floors = [];
+  const roofs = [];
+  const walls = [];
+  const lamps = [];
+  const borders = [];
+  for (let z = 0; z < grid.length; z++) {
+    for (let x = 0; x < grid[z].length; x++) {
+      const px = center(x);
+      const pz = center(z);
       if (grid[z][x]) {
-        tileBox(level, [CELL, 4.65, CELL], [center(x), 2.325, center(z)]);
-        tileBox(level, [1.05, HEIGHT - 4.65, 1.05], [center(x), (HEIGHT + 4.65) / 2, center(z)]);
+        walls.push([px, HEIGHT / 2, pz]);
+        borders.push([px, 2.18, pz]);
+        continue;
+      }
+      roofs.push([px, HEIGHT + .1, pz]);
+      if (!water[z][x]) floors.push([px, -.1, pz]);
+      if ((x % 2 && z % 2 && (x + z) % 4 === 2) || (x === 1 && z === 1)) {
+        lamps.push([px, HEIGHT - .045, pz]);
+      }
+      if (x % 2 && z % 4 === 0 && !isOpen(grid, x - 1, z) && !isOpen(grid, x + 1, z)) {
+        addArch(level, center(x - 1), center(x + 1), pz);
       }
     }
   }
-  for (const pool of pools) {
+  batch(level, tiledBox([CELL, .2, CELL]), porcelain, floors);
+  batch(level, new THREE.BoxGeometry(CELL, .2, CELL), ceiling, roofs);
+  batch(level, tiledBox([CELL, HEIGHT, CELL]), porcelain, walls);
+  batch(level, new THREE.BoxGeometry(CELL + .012, .12, CELL + .012), trim, borders);
+  batch(level, new THREE.BoxGeometry(.8, .08, 2.4), light, lamps);
+  for (const [index, pool] of pools.entries()) {
     addWater(level, pool);
-    const z = pool.back + 1;
-    if (z < 13) addArch(level, center(pool.left), center(pool.right), center(z));
-  }
-  for (const z of [4, 8, 12]) {
-    for (const x of [4, 8, 12]) {
-      box(level, [2.3, .06, 4.45], light, [center(x), HEIGHT - .035, center(z)]);
-      const glow = new THREE.PointLight('#d4fff6', 45, 18);
-      glow.position.set(center(x), HEIGHT - .65, center(z));
+    if (index % 2 === 0) {
+      const glow = new THREE.PointLight('#d4fff6', 35, 14);
+      glow.position.set((center(pool.left) + center(pool.right)) / 2, HEIGHT - .65,
+        (center(pool.front) + center(pool.back)) / 2);
       level.add(glow);
     }
-    box(level, [1.15, .016, .14], drain, [center(1), .006, center(z)]);
+    box(level, [.12, .016, 1.15], drain, [center(pool.left - 1), .006, center(pool.front)]);
   }
   addExit(level, exit, HEIGHT);
   return level;

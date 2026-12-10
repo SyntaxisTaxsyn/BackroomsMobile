@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CELL, SIZE, center } from './maze.js';
+import { CELL, center, isOpen } from './maze.js';
 
 export function texture(paint, width = 128, height = 128) {
   const canvas = document.createElement('canvas');
@@ -65,7 +65,45 @@ const ceilingMaterial = new THREE.MeshLambertMaterial({ map: ceilingMap });
 const fixtureMaterial = new THREE.MeshBasicMaterial({ color: '#3d382c' });
 const litMaterial = new THREE.MeshBasicMaterial({ color: '#fff1b6' });
 const exitMaterial = new THREE.MeshBasicMaterial({ color: '#8ef488' });
-const height = 2.9;
+
+const metal = new THREE.MeshLambertMaterial({ map: texture((ctx, w, h) => {
+  ctx.fillStyle = '#6a6d68';
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#454a48';
+  ctx.fillRect(0, 0, 3, h);
+  ctx.fillRect(0, 0, w, 3);
+  noise(ctx, w, h, 14000, .18);
+}) });
+const rust = new THREE.MeshLambertMaterial({ color: '#a35d35' });
+const shelves = new THREE.MeshLambertMaterial({ map: texture((ctx, w, h) => {
+  ctx.fillStyle = '#25191a';
+  ctx.fillRect(0, 0, w, h);
+  const books = ['#79584c', '#746035', '#3d4e55', '#565046', '#643839', '#959176'];
+  for (let y = 0; y < h; y += 26) {
+    for (let x = 4; x < w - 9; x += 6) {
+      const tall = 12 + Math.floor(Math.random() * 9);
+      ctx.fillStyle = books[Math.floor(Math.random() * books.length)];
+      ctx.fillRect(x, y + 24 - tall, 5, tall);
+    }
+    ctx.fillStyle = '#825d4a';
+    ctx.fillRect(0, y + 23, w, 3);
+  }
+  ctx.fillStyle = '#624434';
+  ctx.fillRect(0, 0, 4, h);
+  ctx.fillRect(w - 4, 0, 4, h);
+}) });
+const concrete = new THREE.MeshLambertMaterial({ map: texture((ctx, w, h) => {
+  ctx.fillStyle = '#838e89';
+  ctx.fillRect(0, 0, w, h);
+  noise(ctx, w, h, 18000, .2);
+  ctx.strokeStyle = '#4c5554';
+  ctx.strokeRect(0, 0, w, h);
+  ctx.beginPath();
+  ctx.moveTo(0, h / 2);
+  ctx.lineTo(w, h / 2);
+  ctx.stroke();
+}) });
+const themedWalls = { pipes: metal, shelves, concrete };
 
 export function box(group, dimensions, material, position) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(...dimensions), material);
@@ -74,10 +112,14 @@ export function box(group, dimensions, material, position) {
   return mesh;
 }
 
-function tiles(group, geometry, material, points, rotate = 0) {
+export function tiles(group, geometry, material, points, rotate = [0, 0, 0]) {
+  if (!points.length) {
+    geometry.dispose();
+    return;
+  }
   const mesh = new THREE.InstancedMesh(geometry, material, points.length);
   const tile = new THREE.Object3D();
-  tile.rotation.x = rotate;
+  tile.rotation.set(...rotate);
   points.forEach((point, index) => {
     tile.position.set(...point);
     tile.updateMatrix();
@@ -86,13 +128,17 @@ function tiles(group, geometry, material, points, rotate = 0) {
   group.add(mesh);
 }
 
-export function buildLevel({ grid, exit }) {
+export function buildLevel({ grid, exit }, theme) {
   const level = new THREE.Group();
+  const height = theme.height ?? 2.9;
+  const material = themedWalls[theme.style];
   const open = [];
   const walls = [];
   const lights = [];
-  for (let z = 0; z < SIZE; z++) {
-    for (let x = 0; x < SIZE; x++) {
+  const xPipes = [];
+  const zPipes = [];
+  for (let z = 0; z < grid.length; z++) {
+    for (let x = 0; x < grid[z].length; x++) {
       if (grid[z][x]) {
         walls.push([center(x), height / 2, center(z)]);
       } else {
@@ -100,14 +146,25 @@ export function buildLevel({ grid, exit }) {
         if ((x % 2 && z % 2 && Math.random() > .22) || (x === 1 && z === 1)) {
           lights.push([center(x), height - .1, center(z)]);
         }
+        if (theme.style === 'pipes') {
+          if (isOpen(grid, x - 1, z) || isOpen(grid, x + 1, z)) xPipes.push([center(x), height - .28, center(z) + .68]);
+          if (isOpen(grid, x, z - 1) || isOpen(grid, x, z + 1)) zPipes.push([center(x) - .68, height - .28, center(z)]);
+        }
       }
     }
   }
-  tiles(level, new THREE.BoxGeometry(CELL, height, CELL), wallMaterial, walls);
-  tiles(level, new THREE.PlaneGeometry(CELL, CELL), carpetMaterial, open, -Math.PI / 2);
-  tiles(level, new THREE.PlaneGeometry(CELL, CELL), ceilingMaterial, open.map(([x, , z]) => [x, height, z]), Math.PI / 2);
-  tiles(level, new THREE.BoxGeometry(1.42, .09, .49), fixtureMaterial, lights);
-  tiles(level, new THREE.BoxGeometry(1.24, .03, .34), litMaterial, lights.map(([x, y, z]) => [x, y - .055, z]));
+  tiles(level, new THREE.BoxGeometry(CELL, height, CELL), material ?? wallMaterial, walls);
+  tiles(level, new THREE.PlaneGeometry(CELL, CELL), material ? concrete : carpetMaterial, open, [-Math.PI / 2, 0, 0]);
+  tiles(level, new THREE.PlaneGeometry(CELL, CELL), material ?? ceilingMaterial, open.map(([x, , z]) => [x, height, z]), [Math.PI / 2, 0, 0]);
+  const fixtureWidth = height > 5 ? 2.65 : 1.42;
+  tiles(level, new THREE.BoxGeometry(fixtureWidth, .09, .49), fixtureMaterial, lights);
+  const glow = theme.lightColor ? new THREE.MeshBasicMaterial({ color: theme.lightColor }) : litMaterial;
+  if (theme.lightColor) level.userData.disposeMaterial = glow;
+  tiles(level, new THREE.BoxGeometry(fixtureWidth - .18, .03, .34), glow, lights.map(([x, y, z]) => [x, y - .055, z]));
+  if (theme.style === 'pipes') {
+    tiles(level, new THREE.CylinderGeometry(.105, .105, CELL, 8), rust, xPipes, [0, 0, Math.PI / 2]);
+    tiles(level, new THREE.CylinderGeometry(.105, .105, CELL, 8), rust, zPipes, [Math.PI / 2, 0, 0]);
+  }
 
   addExit(level, exit, height);
   return level;
