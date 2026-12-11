@@ -55,6 +55,9 @@ function initialize() {
   let state = 'intro';
   let mouseMode = false;
   let inputMode = 'native';
+  let controllerRequested = false;
+  let autoSelectController = true;
+  let menuChoice;
   const gamepads = createGamepads();
   let controller = gamepads.poll();
   let stage = 0;
@@ -87,30 +90,49 @@ function initialize() {
     controllerHints.hidden = state !== 'playing' || !usingController || !controller.pad;
     controllerSprint.textContent = controller.labels.sprint;
     controllerPause.textContent = controller.labels.pause;
-    controllerButton.textContent = usingController
+    controllerButton.textContent = usingController || controllerRequested
       ? (touchDevice.matches ? 'Use touch controls' : 'Use keyboard and mouse')
       : 'Use controller';
-    controllerStatus.hidden = !usingController;
-    let status = 'Press a button on your paired controller.';
+    keyboardButton.hidden = touchDevice.matches && !usingController && !controllerRequested;
+    keyboardButton.textContent = touchDevice.matches
+      ? (state === 'paused' ? 'Resume with touch' : 'Play with touch')
+      : (state === 'paused' ? 'Resume with keyboard only' : 'Play with keyboard only');
+    controllerStatus.hidden = !usingController && !controllerRequested;
+    let status = 'Press a face button on your paired controller. You can play while it connects.';
     if (controller.pad) {
       status = `D-pad to choose · ${controller.labels.confirm} to select`;
-      if (state === 'paused') status += ` · ${controller.labels.pause} to resume`;
+      status += ` · ${controller.labels.pause} to ${state === 'paused' ? 'resume' : 'start'}`;
     } else if (!controller.available) {
       status = 'Controller input is unavailable in this browser.';
     } else if (controller.unsupported) {
-      status = 'This browser did not provide a standard layout for that controller.';
+      status = 'The browser detected a controller but did not report a usable layout.';
     }
     if (controllerStatus.textContent !== status) controllerStatus.textContent = status;
-    startButton.disabled = usingController && !controller.pad;
+  }
+
+  function chooseMenuButton(button) {
+    menuChoice?.classList.remove('controller-selected');
+    menuChoice = button;
+    if (button) {
+      button.classList.add('controller-selected');
+      button.focus({ preventScroll: true });
+    }
   }
 
   function selectInput(mode) {
     if (mode !== inputMode) {
       inputMode = mode;
       keys.clear();
+      chooseMenuButton();
       if (mode === 'controller') mouseMode = false;
     }
     syncDisplayMode();
+  }
+
+  function preferNative() {
+    autoSelectController = false;
+    controllerRequested = false;
+    selectInput('native');
   }
 
   function pollController() {
@@ -124,33 +146,35 @@ function initialize() {
       }
       return;
     }
-    const activated = controller.pad && (controller.changed || controller.interacted) && inputMode !== 'controller';
+    const activated = controller.pad && (controller.interacted ||
+      (controller.changed && (controllerRequested || autoSelectController))) && inputMode !== 'controller';
     if (activated) {
       selectInput('controller');
     } else if (controller.changed || controller.unsupported !== old.unsupported || controller.available !== old.available) {
       syncDisplayMode();
     }
-    if (game.inert || inputMode !== 'controller' || !controller.pad || !document.hasFocus()) return;
-    if (state !== 'playing' && (activated || !old.pad)) startButton.focus();
+    if (game.inert || inputMode !== 'controller' || !controller.pad) return;
 
     if (state === 'playing') {
       if (controller.pause) pause();
       return;
     }
-    if (state === 'paused' && controller.pause) {
+    if (controller.pause) {
       begin(false);
       return;
     }
     if (controller.previous || controller.next || controller.confirm) {
       const choices = [...overlay.querySelectorAll('button')].filter(button =>
         !button.disabled && button.getClientRects().length);
-      const focused = choices.indexOf(document.activeElement);
+      const focused = choices.indexOf(menuChoice ?? startButton);
       if (controller.confirm) {
-        (choices[focused] ?? startButton).click();
+        const selected = choices[focused] ?? startButton;
+        if (selected === startButton) begin(false);
+        else selected.click();
       } else if (choices.length) {
         const step = controller.previous ? -1 : 1;
         const next = focused < 0 ? 0 : (focused + step + choices.length) % choices.length;
-        choices[next].focus();
+        chooseMenuButton(choices[next]);
       }
     }
   }
@@ -212,12 +236,13 @@ function initialize() {
 
   function showMenu(nextState, heading, copy, button, label) {
     state = nextState;
+    mouseMode = false;
+    chooseMenuButton();
     keys.clear();
     if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
     title.textContent = heading;
     description.textContent = copy;
     startButton.textContent = button;
-    keyboardButton.textContent = nextState === 'paused' ? 'Resume with keyboard only' : 'Play with keyboard only';
     eyebrow.textContent = label;
     reroll.hidden = nextState !== 'paused';
     overlay.hidden = false;
@@ -238,36 +263,50 @@ function initialize() {
       resetLevel();
     }
     state = 'playing';
-    mouseMode = useMouse && !touchDevice.matches && inputMode !== 'controller';
+    chooseMenuButton();
     keys.clear();
     overlay.hidden = true;
     syncDisplayMode();
-    if (mouseMode && renderer.domElement.requestPointerLock) {
-      const request = renderer.domElement.requestPointerLock();
-      request?.catch(() => { mouseMode = false; });
-    }
+    if (useMouse && inputMode === 'native') captureMouse();
+  }
+
+  function captureMouse() {
+    if (touchDevice.matches || !renderer.domElement.requestPointerLock ||
+        document.pointerLockElement === renderer.domElement) return;
+    mouseMode = true;
+    const request = renderer.domElement.requestPointerLock();
+    request?.catch(() => { mouseMode = false; });
   }
 
   startButton.addEventListener('click', () => begin(true));
   keyboardButton.addEventListener('click', () => {
-    selectInput('native');
+    preferNative();
     begin(false);
   });
   controllerButton.addEventListener('click', () => {
-    selectInput(inputMode === 'controller' ? 'native' : 'controller');
-    if (!startButton.disabled) startButton.focus();
+    if (inputMode === 'controller' || controllerRequested) {
+      preferNative();
+      return;
+    }
+    controllerRequested = true;
+    controllerButton.focus({ preventScroll: true });
+    gamepads.retry();
+    pollController();
+    if (controller.pad) selectInput('controller');
+    else syncDisplayMode();
   });
   renderer.domElement.addEventListener('click', () => {
-    if (state !== 'playing' || inputMode !== 'controller') return;
-    selectInput('native');
-    if (!touchDevice.matches) begin(true);
+    if (state !== 'playing') return;
+    if (inputMode === 'controller') preferNative();
+    captureMouse();
   });
   reroll.addEventListener('click', () => {
     resetLevel();
     begin(false);
   });
   document.addEventListener('pointerlockchange', () => {
-    if (inputMode === 'controller' && document.pointerLockElement === renderer.domElement) {
+    if ((inputMode === 'controller' || state !== 'playing' || !mouseMode) &&
+        document.pointerLockElement === renderer.domElement) {
       document.exitPointerLock();
       return;
     }
@@ -282,7 +321,7 @@ function initialize() {
     if (state !== 'playing') return;
     if (event.code === 'Escape') pause();
     if (!movementKeys.has(event.code)) return;
-    if (inputMode === 'controller') selectInput('native');
+    if (inputMode === 'controller') preferNative();
     keys.add(event.code);
     event.preventDefault();
   });

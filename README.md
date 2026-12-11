@@ -24,7 +24,9 @@ Select **Play with keyboard only** to play without capturing the mouse. The exit
 
 ## Game controllers
 
-Connect a controller to your computer or pair it with your phone, then press a button while the game is open. The game automatically switches its hints and hides the touch controls. If it does not switch, select **Use controller** from the start or pause menu, then press a controller button again. The browser must expose the controller through its standard Gamepad API mapping.
+Connect a controller to your computer or pair it with your phone, then press a face button while the game is open. The game switches its hints and hides the touch controls when it receives controller input. If it does not switch, select **Use controller** from the start or pause menu, then press a face button. You can start playing while the game waits for the controller. Standard layouts and compatible four-axis layouts are supported when the browser exposes them.
+
+On iPhone, if the Home Screen app does not see the controller, open the game directly in Safari, tap **Use controller**, then press Cross or A. The phone can be paired even when the browser has not exposed the controller to the page.
 
 | PlayStation | Xbox | Action |
 | --- | --- | --- |

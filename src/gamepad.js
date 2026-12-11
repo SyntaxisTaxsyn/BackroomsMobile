@@ -1,4 +1,4 @@
-const keys = { confirm: 0, sprint: 7, pause: 9, up: 12, down: 13, left: 14, right: 15 };
+const keys = { sprint: 7, pause: 9, up: 12, down: 13, left: 14, right: 15 };
 const generic = { confirm: 'A / Cross', sprint: 'RT / R2', pause: 'Menu / Options' };
 
 function labels(id) {
@@ -19,31 +19,57 @@ function stick(x = 0, y = 0) {
   return { x: x * strength / magnitude, y: y * strength / magnitude };
 }
 
+function hasUsableLayout(device) {
+  return device.mapping === 'standard' ||
+    (!device.mapping && device.axes.length === 4 && device.buttons.length >= 16);
+}
+
 export function createGamepads() {
-  const read = navigator.getGamepads?.bind(navigator);
+  const read = (navigator.getGamepads ?? navigator.webkitGetGamepads)?.bind(navigator);
   let available = Boolean(read);
+  let retryAt = 0;
+  const announced = new Map();
   let previous = new Map();
   let activeIndex;
   let activeId;
   let activeLabels = generic;
 
+  window.addEventListener('gamepadconnected', ({ gamepad }) => {
+    announced.set(gamepad.index, gamepad);
+    retryAt = 0;
+  });
+  window.addEventListener('gamepaddisconnected', ({ gamepad }) => {
+    announced.delete(gamepad.index);
+    previous.delete(gamepad.index);
+  });
+
   function poll() {
-    let devices = [];
-    if (available) {
+    const devices = new Map();
+    if (read && performance.now() >= retryAt) {
       try {
-        devices = Array.from(read()).filter(device => device?.connected);
+        for (const device of Array.from(read() ?? [])) {
+          if (!device?.connected) continue;
+          devices.set(device.index, device);
+          announced.delete(device.index);
+        }
+        available = true;
       } catch {
         available = false;
+        retryAt = performance.now() + 1000;
       }
+    }
+    for (const [index, device] of announced) {
+      if (device.connected) devices.set(index, device);
+      else announced.delete(index);
     }
 
     const current = new Map();
     let interaction;
-    for (const device of devices) {
-      if (device.mapping !== 'standard') continue;
+    for (const device of devices.values()) {
+      if (!hasUsableLayout(device)) continue;
       const move = stick(device.axes[0], device.axes[1]);
       const look = stick(device.axes[2], device.axes[3]);
-      const pressed = device.buttons.map(button => button.pressed || button.value > .5);
+      const pressed = Array.from(device.buttons, button => button.pressed || button.value > .5);
       const last = previous.get(device.index);
       const sameDevice = last?.id === device.id;
       const fresh = pressed.map((down, index) => down && (!sameDevice || !last.pressed[index]));
@@ -63,19 +89,19 @@ export function createGamepads() {
       activeLabels = active ? labels(active.id) : generic;
     }
     return {
-      available,
-      unsupported: devices.length > 0 && !active,
+      available: available || devices.size > 0,
+      unsupported: devices.size > 0 && !active,
       changed,
       interacted: Boolean(interaction),
       pad: active,
       labels: activeLabels,
       sprint: active?.pressed[keys.sprint] ?? false,
-      confirm: active?.fresh[keys.confirm] ?? false,
+      confirm: active?.fresh.slice(0, 4).some(Boolean) ?? false,
       pause: active?.fresh[keys.pause] ?? false,
       previous: !!(active?.fresh[keys.up] || active?.fresh[keys.left]),
       next: !!(active?.fresh[keys.down] || active?.fresh[keys.right]),
     };
   }
 
-  return { poll };
+  return { poll, retry() { retryAt = 0; } };
 }
