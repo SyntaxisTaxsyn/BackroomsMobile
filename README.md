@@ -22,6 +22,12 @@ Open [the game](http://127.0.0.1:5173/) in a desktop browser with WebGL 2. Keep 
 
 Select **Play with keyboard only** to play without capturing the mouse. The exit signal estimates the remaining distance along corridors.
 
+## Learning autoplay
+
+Select **Start autoplay** from the opening or pause menu to watch the agent play. It uses tabular Q-learning to adapt its choices about progress toward the exit, pursuer proximity, water, dead ends and revisits. It starts with access to the game’s maze and distance maps so it can exercise later levels early, and learns a policy shared across generated layouts. It moves through the same collisions and sprint rules as manual play.
+
+The HUD shows cumulative exits, captures, timeouts, moves and the deepest level reached. The agent advances on exits and retries at Level 0 after a capture or four-minute timeout. **Pause** stops the run. Select **Take over** from the pause menu to resume manually. Training is stored locally in the current browser for that site, including when using the installed app offline. If storage is unavailable, training lasts for the current session.
+
 ## Game controllers
 
 Connect a controller to your computer or pair it with your phone, then press a face button while the game is open. The game switches its hints and hides the touch controls when it receives controller input. If it does not switch, select **Use controller** from the start or pause menu, then press a face button. You can start playing while the game waits for the controller. Standard layouts and compatible four-axis layouts are supported when the browser exposes them.

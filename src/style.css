@@ -29,6 +29,15 @@ button:focus-visible { outline: 2px solid white; outline-offset: 4px; }
 #controller-status { margin: 0 0 .7rem; color: #f2e3b5; font-size: .9rem; line-height: 1.4; }
 .using-controller .controls:not(#controller-hints), .using-controller .touch-help { display: none; }
 .controller-selected { outline: 2px solid white; outline-offset: 4px; }
+.using-autoplay .controls, .using-autoplay .touch-help { display: none; }
+#autoplay-hud {
+  position: absolute; z-index: 3; bottom: max(.65rem, env(safe-area-inset-bottom));
+  inset-inline: max(.85rem, env(safe-area-inset-left)) max(.85rem, env(safe-area-inset-right));
+  display: flex; justify-content: space-between; align-items: center; gap: .5rem;
+  font-size: .85rem; text-shadow: 0 2px 4px #000; pointer-events: none;
+}
+#autoplay-hud button { pointer-events: auto; }
+#autoplay-hud[hidden] { display: none; }
 #controller-hints { bottom: env(safe-area-inset-bottom); }
 [hidden], #overlay[hidden] { display: none; }
 .touch-help, #rotate-screen { display: none; }

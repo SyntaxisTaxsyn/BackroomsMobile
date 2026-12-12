@@ -22,6 +22,10 @@
       <aside id="controller-hints" class="controls" hidden>
         Left stick <span>Move</span> · Right stick <span>Look</span> · <b id="controller-sprint"></b> <span>Sprint</span> · <b id="controller-pause"></b> <span>Pause</span>
       </aside>
+      <aside id="autoplay-hud" hidden>
+        <span id="autoplay-stats"></span>
+        <button id="autoplay-pause" type="button">Pause</button>
+      </aside>
       <div id="touch-controls" hidden>
         <div id="touch-look" aria-hidden="true"></div>
         <div id="joystick" aria-hidden="true"><span></span></div>
@@ -39,6 +43,7 @@
           <div class="menu-options">
             <button id="keyboard" class="secondary">Play with keyboard only</button>
             <button id="controller-mode" class="secondary">Use controller</button>
+            <button id="autoplay-mode" class="secondary">Start autoplay</button>
             <button id="reroll" class="secondary" hidden>Generate a new maze</button>
           </div>
         </div>

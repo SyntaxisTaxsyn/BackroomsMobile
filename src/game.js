@@ -4,6 +4,7 @@ import { buildPoolrooms, WATER_HEIGHT, waterClock } from './poolrooms.js';
 import { CELL, canOccupy, center, flood, generateMaze, generatePoolrooms, gridCell, nextCell, start } from './maze.js';
 import { createTouchControls } from './touch.js';
 import { createGamepads } from './gamepad.js';
+import { createAutoplay } from './autoplay.js';
 import { backrooms, chaseSpeed, poolrooms, selectTheme } from './themes.js';
 import './style.css';
 
@@ -19,6 +20,9 @@ const controllerStatus = document.querySelector('#controller-status');
 const controllerHints = document.querySelector('#controller-hints');
 const controllerSprint = document.querySelector('#controller-sprint');
 const controllerPause = document.querySelector('#controller-pause');
+const autoplayButton = document.querySelector('#autoplay-mode');
+const autoplayHud = document.querySelector('#autoplay-hud');
+const autoplayStats = document.querySelector('#autoplay-stats');
 const reroll = document.querySelector('#reroll');
 const distance = document.querySelector('#distance');
 const danger = document.querySelector('#danger');
@@ -35,7 +39,7 @@ function initialize() {
   } catch {
     title.textContent = '3D unavailable';
     description.textContent = 'This game needs a browser with WebGL 2 enabled.';
-    startButton.disabled = keyboardButton.disabled = controllerButton.disabled = true;
+    startButton.disabled = keyboardButton.disabled = controllerButton.disabled = autoplayButton.disabled = true;
     return;
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
@@ -55,6 +59,13 @@ function initialize() {
   let state = 'intro';
   let mouseMode = false;
   let inputMode = 'native';
+  let autoplay = false;
+  let waypoint;
+  let retryAfter = 0;
+  let autoplayElapsed = 0;
+  let storage;
+  try { storage = window.localStorage; } catch { /* Training can still run in memory. */ }
+  const agent = createAutoplay(storage);
   let controllerRequested = false;
   let autoSelectController = true;
   let menuChoice;
@@ -86,8 +97,12 @@ function initialize() {
       document.exitPointerLock();
     }
     game.classList.toggle('using-controller', usingController);
-    touch.setActive(state === 'playing' && touchDevice.matches && !usingController && !blocked);
-    controllerHints.hidden = state !== 'playing' || !usingController || !controller.pad;
+    game.classList.toggle('using-autoplay', autoplay);
+    touch.setActive(state === 'playing' && touchDevice.matches && !usingController && !autoplay && !blocked);
+    controllerHints.hidden = state !== 'playing' || autoplay || !usingController || !controller.pad;
+    autoplayHud.hidden = !autoplay || state !== 'playing' || blocked;
+    autoplayButton.textContent = autoplay ? 'Take over' : 'Start autoplay';
+    if (autoplay) updateAutoplayStats();
     controllerSprint.textContent = controller.labels.sprint;
     controllerPause.textContent = controller.labels.pause;
     controllerButton.textContent = usingController || controllerRequested
@@ -97,7 +112,7 @@ function initialize() {
     keyboardButton.textContent = touchDevice.matches
       ? (state === 'paused' ? 'Resume with touch' : 'Play with touch')
       : (state === 'paused' ? 'Resume with keyboard only' : 'Play with keyboard only');
-    controllerStatus.hidden = !usingController && !controllerRequested;
+    controllerStatus.hidden = autoplay || (!usingController && !controllerRequested);
     let status = 'Press a face button on your paired controller. You can play while it connects.';
     if (controller.pad) {
       status = `D-pad to choose · ${controller.labels.confirm} to select`;
@@ -130,6 +145,7 @@ function initialize() {
   }
 
   function preferNative() {
+    stopAutoplay();
     autoSelectController = false;
     controllerRequested = false;
     selectInput('native');
@@ -138,6 +154,13 @@ function initialize() {
   function pollController() {
     const old = controller;
     controller = gamepads.poll();
+    if (autoplay) {
+      if (!game.inert && controller.pad) {
+        if (state !== 'playing') handleControllerMenu();
+        else if (controller.pause) pause();
+      }
+      return;
+    }
     if (!controller.pad && old.pad && inputMode === 'controller') {
       selectInput('native');
       if (state === 'playing') {
@@ -159,6 +182,10 @@ function initialize() {
       if (controller.pause) pause();
       return;
     }
+    handleControllerMenu();
+  }
+
+  function handleControllerMenu() {
     if (controller.pause) {
       begin(false);
       return;
@@ -180,6 +207,10 @@ function initialize() {
   }
 
   function resetLevel() {
+    agent.resetLevel();
+    waypoint = undefined;
+    retryAfter = 0;
+    autoplayElapsed = 0;
     if (level) {
       scene.remove(level);
       level.userData.disposeMaterial?.dispose();
@@ -227,6 +258,29 @@ function initialize() {
       remainingThemes = next.remaining;
     }
     resetLevel();
+    if (autoplay) updateAutoplayStats();
+  }
+
+  function resetRun() {
+    stage = 0;
+    theme = backrooms;
+    remainingThemes = [];
+    resetLevel();
+  }
+
+  function updateAutoplayStats(retrying = false) {
+    const { exits, captures, timeouts, deepest, decisions } = agent.stats;
+    autoplayStats.textContent = `AUTOPLAY · ${exits} exits · Level ${String(deepest).padStart(2, '0')} best · ${captures} caught · ${timeouts} timeouts · ${decisions} moves` +
+      (retrying ? ' · Restarting' : '') + (agent.persistent ? '' : ' · Session only');
+  }
+
+  function stopAutoplay() {
+    if (!autoplay) return;
+    agent.save();
+    agent.resetLevel();
+    autoplay = false;
+    waypoint = undefined;
+    if (retryAfter > 0) resetRun();
   }
 
   function updateSignal() {
@@ -235,6 +289,7 @@ function initialize() {
   }
 
   function showMenu(nextState, heading, copy, button, label) {
+    if (autoplay) agent.save();
     state = nextState;
     mouseMode = false;
     chooseMenuButton();
@@ -256,18 +311,13 @@ function initialize() {
 
   function begin(useMouse) {
     if (game.inert) return;
-    if (state === 'caught') {
-      stage = 0;
-      theme = backrooms;
-      remainingThemes = [];
-      resetLevel();
-    }
+    if (state === 'caught') resetRun();
     state = 'playing';
     chooseMenuButton();
     keys.clear();
     overlay.hidden = true;
     syncDisplayMode();
-    if (useMouse && inputMode === 'native') captureMouse();
+    if (useMouse && !autoplay && inputMode === 'native') captureMouse();
   }
 
   function captureMouse() {
@@ -284,6 +334,7 @@ function initialize() {
     begin(false);
   });
   controllerButton.addEventListener('click', () => {
+    stopAutoplay();
     if (inputMode === 'controller' || controllerRequested) {
       preferNative();
       return;
@@ -295,8 +346,22 @@ function initialize() {
     if (controller.pad) selectInput('controller');
     else syncDisplayMode();
   });
+  autoplayButton.addEventListener('click', () => {
+    if (autoplay) {
+      stopAutoplay();
+      selectInput(controller.pad ? 'controller' : 'native');
+      begin(true);
+    } else {
+      autoplay = true;
+      autoplayElapsed = 0;
+      controllerRequested = false;
+      selectInput('native');
+      begin(false);
+    }
+  });
+  document.querySelector('#autoplay-pause').addEventListener('click', pause);
   renderer.domElement.addEventListener('click', () => {
-    if (state !== 'playing') return;
+    if (state !== 'playing' || autoplay) return;
     if (inputMode === 'controller') preferNative();
     captureMouse();
   });
@@ -321,6 +386,10 @@ function initialize() {
     if (state !== 'playing') return;
     if (event.code === 'Escape') pause();
     if (!movementKeys.has(event.code)) return;
+    if (autoplay) {
+      event.preventDefault();
+      return;
+    }
     if (inputMode === 'controller') preferNative();
     keys.add(event.code);
     event.preventDefault();
@@ -333,8 +402,12 @@ function initialize() {
     }
   }
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && state === 'playing') pause();
+    if (document.hidden) {
+      agent.save();
+      if (state === 'playing') pause();
+    }
   });
+  window.addEventListener('pagehide', agent.save);
   portrait.addEventListener('change', syncDisplayMode);
   touchDevice.addEventListener('change', syncDisplayMode);
 
@@ -349,6 +422,10 @@ function initialize() {
   window.addEventListener('resize', resize);
 
   function movePlayer(dt) {
+    if (autoplay) {
+      moveAutoplay(dt);
+      return;
+    }
     yaw += (Number(keys.has('ArrowLeft')) - Number(keys.has('ArrowRight'))) * dt * 1.95;
     pitch += (Number(keys.has('ArrowUp')) - Number(keys.has('ArrowDown'))) * dt * 1.35;
     const pad = inputMode === 'controller' ? controller.pad : undefined;
@@ -359,19 +436,47 @@ function initialize() {
     const forward = pad ? -pad.move.y : Number(keys.has('KeyW')) - Number(keys.has('KeyS')) + touch.input.y;
     const right = pad ? pad.move.x : Number(keys.has('KeyD')) - Number(keys.has('KeyA')) + touch.input.x;
     const sprinting = pad ? controller.sprint : keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.input.sprint;
+    const magnitude = Math.max(1, Math.hypot(forward, right));
+    moveAlong((right * Math.cos(yaw) - forward * Math.sin(yaw)) / magnitude,
+      (-right * Math.sin(yaw) - forward * Math.cos(yaw)) / magnitude, dt, sprinting);
+  }
+
+  function moveAlong(x, z, dt, sprinting, maxStep = Infinity) {
     const position = camera.position;
     const wet = map.water?.[playerCell[1]][playerCell[0]];
     position.y = THREE.MathUtils.damp(position.y, 1.61 + (wet ? WATER_HEIGHT : 0) + Math.sin(travel * 8) * .025, 12, dt);
-    if (!forward && !right) return;
     const speed = sprinting ? 6.9 : 4.15;
-    const step = dt * speed * (wet ? .82 : 1) / Math.max(1, Math.hypot(forward, right));
-    const dx = (right * Math.cos(yaw) - forward * Math.sin(yaw)) * step;
-    const dz = (-right * Math.sin(yaw) - forward * Math.cos(yaw)) * step;
+    const step = Math.min(maxStep, dt * speed * (wet ? .82 : 1));
+    const dx = x * step;
+    const dz = z * step;
     const previousX = position.x;
     const previousZ = position.z;
     if (canOccupy(map.grid, position.x + dx, position.z, .27)) position.x += dx;
     if (canOccupy(map.grid, position.x, position.z + dz, .27)) position.z += dz;
     travel += Math.hypot(position.x - previousX, position.z - previousZ);
+  }
+
+  function moveAutoplay(dt) {
+    const { x, z } = camera.position;
+    waypoint ??= playerCell;
+    if (Math.hypot(center(waypoint[0]) - x, center(waypoint[1]) - z) < .03) {
+      const danger = elapsed >= 7
+        ? flood(map.grid, [gridCell(hunter.position.x), gridCell(hunter.position.z)]).distances
+        : undefined;
+      waypoint = agent.choose(map.grid, playerCell, exitDistances, danger, map.water);
+      updateAutoplayStats();
+    }
+    const dx = center(waypoint[0]) - x;
+    const dz = center(waypoint[1]) - z;
+    const remaining = Math.hypot(dx, dz);
+    if (!remaining) return;
+    const desiredYaw = Math.atan2(-dx, -dz);
+    const angle = desiredYaw - yaw;
+    const turn = Math.atan2(Math.sin(angle), Math.cos(angle));
+    yaw += THREE.MathUtils.clamp(turn, -8 * dt, 8 * dt);
+    pitch = 0;
+    camera.rotation.set(pitch, yaw, 0);
+    moveAlong(dx / remaining, dz / remaining, dt, true, remaining);
   }
 
   function moveHunter(dt) {
@@ -401,7 +506,16 @@ function initialize() {
   }
 
   function tick(dt) {
+    if (autoplay && retryAfter > 0) {
+      retryAfter -= dt;
+      if (retryAfter <= 0) {
+        resetRun();
+        updateAutoplayStats();
+      }
+      return;
+    }
     elapsed += dt;
+    if (autoplay) autoplayElapsed += dt;
     movePlayer(dt);
     const { x, z } = camera.position;
     const cell = [gridCell(x), gridCell(z)];
@@ -411,6 +525,7 @@ function initialize() {
       updateSignal();
     }
     if (Math.hypot(x - center(map.exit[0]), z - center(map.exit[1])) < .72) {
+      if (autoplay) agent.finish('exits', stage + 1);
       advance();
       return;
     }
@@ -419,8 +534,17 @@ function initialize() {
     const hunterPath = playerDistances[gridCell(hunter.position.z)][gridCell(hunter.position.x)];
     danger.style.opacity = elapsed < 7 || hunterPath > 2 ? '0' : String(Math.max(0, 1 - separation / 7));
     if (separation < .67) {
-      showMenu('caught', 'It found you.', 'The corridors shift every time you enter.', 'Start a new run', `${levelNumber()} / SIGNAL LOST`);
+      if (autoplay) retryAutoplay('captures');
+      else showMenu('caught', 'It found you.', 'The corridors shift every time you enter.', 'Start a new run', `${levelNumber()} / SIGNAL LOST`);
+    } else if (autoplay && autoplayElapsed >= 240) {
+      retryAutoplay('timeouts');
     }
+  }
+
+  function retryAutoplay(outcome) {
+    agent.finish(outcome, stage);
+    retryAfter = .9;
+    updateAutoplayStats(true);
   }
 
   resetLevel();
